@@ -4,6 +4,8 @@
 
 It solves Poisson's equation together with the electron and hole continuity equations on a uniform grid, and gives the potential, field, carrier densities, charge and current density along the device, plus the I-V curve.
 
+A follow-up to my earlier project, mos-cv (on my profile). The current-calculation issues noted in earlier versions of this README are fixed.
+
 ![Equilibrium state at 0 V](docs/state_0V.png)
 
 ![|J| vs applied voltage](docs/iv_curve.png)
