@@ -27,6 +27,9 @@ end
     n::Int64 = 128
     N_A::Float64 = 2.1e18
     N_D::Float64 = 2.1e18
+    # Net doping N_D - N_A (m^-3) at position x (m) from the left contact; nodes sit at x=(i-1)*dx.
+    # Default: abrupt p-n junction at mid-device. Captures n, dx, N_A, N_D at construction.
+    doping::Function = x -> x < (n/2-1)*dx ? -N_A : N_D
     tau::Float64 = 1e-6        # SRH lifetime (s)
     Gr::Float64 = 1e16
     t_steps::Int64 = 30
@@ -35,37 +38,23 @@ end
     v_steps::Int64 = 20
 
 end
-function Na(params::Parameters,index::Int64)
-    if index < params.n/2
-        return params.N_A
-    else
-        return 0.0
-    end
-end
+net_doping(params::Parameters,i::Int64) = params.doping((i-1)*params.dx)
 
-function Nd(params::Parameters,index::Int64)
-    if index >= params.n/2
-        return params.N_D
-    else
-        return 0.0
-    end
-end
+# Equilibrium densities and potential for net doping C (charge neutral, n*p = n_i^2).
+# Minority density via n_i^2/majority to avoid cancellation.
+n_eq(C) = C >= 0 ? C/2 + sqrt(C^2/4 + n_i^2) : n_i^2/p_eq(C)
+p_eq(C) = C < 0 ? -C/2 + sqrt(C^2/4 + n_i^2) : n_i^2/n_eq(C)
+psi_eq(C) = Vt*asinh(C/(2n_i))   # referenced to the intrinsic level (n = n_i exp(v/Vt))
 
-# Equilibrium contact potentials, referenced to the intrinsic level (n = n_i exp(v/Vt))
-psi_p(params::Parameters) = -Vt*log(params.N_A/n_i)
-psi_n(params::Parameters) = Vt*log(params.N_D/n_i)
+# Ohmic contact potential at node i (1 or n) with applied voltage va
+contact_v(params::Parameters,i::Int64,va::Float64) = psi_eq(net_doping(params,i)) + va
 
-# Step profile: charge-neutral, consistent with the abrupt n_init/p_init
-function v_init(params::Parameters,vbound1::Float64,vboundn::Float64)
-    return [i<params.n/2 ? vbound1 : vboundn for i = 1:params.n]
+# Equilibrium potential plus applied voltages graded linearly between contacts
+function v_init(params::Parameters,va1::Float64,van::Float64)
+    return [psi_eq(net_doping(params,i)) + va1 + (van-va1)*(i-1)/(params.n-1) for i = 1:params.n]
 end
-function n_init(params::Parameters)
-    [i<params.n/2 ? n_i^2/params.N_A : params.N_D for i = 1:params.n]
-end
-
-function p_init(params::Parameters)
-    [i<params.n/2 ? params.N_A : n_i^2/params.N_D for i = 1:params.n]
-end
+n_init(params::Parameters) = [n_eq(net_doping(params,i)) for i = 1:params.n]
+p_init(params::Parameters) = [p_eq(net_doping(params,i)) for i = 1:params.n]
 
 function permittivity(index)
     return ep_r_Si*ep_0
@@ -77,7 +66,7 @@ dsrh_dn(n,p,tau) = (p*(n+p+2n_i) - (n*p-n_i^2))/(tau*(n+p+2n_i)^2)
 dsrh_dp(n,p,tau) = dsrh_dn(p,n,tau)
 
 function charge_den(params,s::State,i)
-    return q*(Nd(params,i)-Na(params,i)-s.n[i]+s.p[i])
+    return q*(net_doping(params,i)-s.n[i]+s.p[i])
 end
 
 function current_den_n(params::Parameters,s::State,v::Vector{Float64})

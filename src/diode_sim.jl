@@ -23,9 +23,9 @@ end
 # vbound1/vboundn are applied voltages; equilibrium contact potentials are added here.
 # coupled=true: fully coupled Newton (coupled.jl), works for any dt; else Gummel.
 function run_sim(params::Parameters,vbound1::Float64,vboundn::Float64; coupled::Bool=false)
-    b1=vbound1+psi_p(params)
-    bn=vboundn+psi_n(params)
-    s=State(v_init(params,b1,bn), n_init(params), p_init(params));
+    b1=contact_v(params,1,vbound1)
+    bn=contact_v(params,params.n,vboundn)
+    s=State(v_init(params,vbound1,vboundn), n_init(params), p_init(params));
     poisson!(params,s,b1,bn)   # smooth v + Boltzmann-consistent carriers: good Newton start
     step! = coupled ? coupled_step! : gummel_step!
     dt=params.dt

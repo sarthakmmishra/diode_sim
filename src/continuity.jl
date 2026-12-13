@@ -33,9 +33,9 @@ function residual_n(params::Parameters,s::State,sprev::State,vnorm::Vector{Float
     cur=current_den_n(params,s,vnorm)
     for i = 1:params.n
         if i==1
-            R[i]=s.n[i]-n_i^2/params.N_A
+            R[i]=s.n[i]-n_eq(net_doping(params,1))
         elseif i==params.n
-            R[i]=s.n[i]-params.N_D
+            R[i]=s.n[i]-n_eq(net_doping(params,params.n))
         else
             R[i]=(s.n[i]-sprev.n[i])/dt - (cur[i] - cur[i-1])/(q*params.dx) - (params.Gr - srh(s.n[i],s.p[i],params.tau))
         end
@@ -48,9 +48,9 @@ function residual_p(params::Parameters,s::State,sprev::State,vnorm::Vector{Float
     cur=current_den_p(params,s,vnorm)
     for i = 1:params.n
         if i==1
-            R[i]=s.p[i]-params.N_A
+            R[i]=s.p[i]-p_eq(net_doping(params,1))
         elseif i==params.n
-            R[i]=s.p[i]-n_i^2/params.N_D
+            R[i]=s.p[i]-p_eq(net_doping(params,params.n))
         else
             R[i]=(s.p[i]-sprev.p[i])/dt + (cur[i] - cur[i-1])/(q*params.dx) - (params.Gr - srh(s.n[i],s.p[i],params.tau))
         end

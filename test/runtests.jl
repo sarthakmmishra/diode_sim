@@ -3,8 +3,8 @@ const D = diode_sim
 
 @testset "coupled Jacobian matches finite differences" begin
     p = D.Parameters(n=16, dx=1e-6, tau=1e-6, Gr=0.0)
-    b1 = 0.3 + D.psi_p(p); bn = D.psi_n(p)
-    s = D.State(D.v_init(p,b1,bn), D.n_init(p), D.p_init(p))
+    b1 = D.contact_v(p, 1, 0.3); bn = D.contact_v(p, p.n, 0.0)
+    s = D.State(D.v_init(p,0.3,0.0), D.n_init(p), D.p_init(p))
     D.gummel_step!(p, s, deepcopy(s), b1, bn, 1e-9)    # non-trivial, non-equilibrium state
     sprev = deepcopy(s); sprev.n .*= 1.1                # make time term matter
     dt = 1e-9
@@ -44,5 +44,17 @@ end
         s = @test_logs min_level=Logging.Warn D.run_sim(p, va, 0.0; coupled=true)
         J = current(p, s)
         @test maximum(J) - minimum(J) <= 1e-6 * abs(J[end])
+    end
+end
+
+@testset "custom doping profile: mirrored device gives mirrored current" begin
+    L = 255e-6   # (n-1)*dx, so x -> L-x maps nodes onto nodes
+    base = (t_steps=40, dt=1e-9, n=256, Gr=0.0, dx=1e-6, tau=1e-6)
+    p  = D.Parameters(; base..., doping = x -> x < 80.5e-6 ? -1e21 : 1e20)   # junction between nodes: no float ties
+    pm = D.Parameters(; base..., doping = x -> p.doping(L - x))
+    for va in (-1.0, 0.5)
+        J  = current(p,  D.run_sim(p,  va, 0.0; coupled=true))[end]
+        Jm = current(pm, D.run_sim(pm, 0.0, va; coupled=true))[end]   # bias on the (now right) p contact
+        @test Jm ≈ -J rtol=1e-6
     end
 end
